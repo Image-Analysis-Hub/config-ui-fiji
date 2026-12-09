@@ -8,14 +8,11 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.function.Consumer;
 
 import javax.swing.JDialog;
 import javax.swing.JProgressBar;
 import javax.swing.WindowConstants;
 
-import org.apposed.appose.Builder.ProgressConsumer;
-import org.apposed.appose.TaskEvent;
 import org.scijava.ui.config.visitors.gui.Progress;
 
 import ij.IJ;
@@ -35,61 +32,16 @@ public class FijiApposeProgressListener extends ProgressApposeListener
 
 	private final ScheduledExecutorService scheduler = Executors.newScheduledThreadPool( 1 );
 
-	private final String title;
-
-	public FijiApposeProgressListener( final Progress progress, final String title )
+	public FijiApposeProgressListener( final Progress progress )
 	{
 		super( progress );
-		this.title = title;
 	}
 
 	@Override
-	public Consumer< TaskEvent > taskListener()
+	public void buildFinished( final String envName, final Throwable error )
 	{
-		/*
-		 * A hack: When this method is called, it means that the env build
-		 * process has finished successfully. We can close the progress dialog.
-		 */
 		close();
-		return super.taskListener();
-	}
-
-	/*
-	 * Installation messages -> Custom progres dialog.
-	 */
-
-	@Override
-	public Consumer< String > outputListener()
-	{
-		return str -> log( str );
-	}
-
-	@Override
-	public Consumer< String > errorListener()
-	{
-		return str -> {
-			if ( str != null && str.contains( "The" ) && str.contains( "environment has been installed." ) )
-			{
-				final String envName = str.substring( str.indexOf( "The" ) + 3, str.indexOf( "environment" ) );
-				message( "Python environment " + envName + " is ready." );
-			}
-			else if ( str.trim().startsWith( "DEBUG" ) || str.trim().startsWith( "INFO" ) )
-			{
-				// Debug and info messages are sent to the error listener...
-				log( str );
-			}
-			else
-			{
-				// Actual error.
-				IJ.error( title, str );
-			}
-		};
-	}
-
-	@Override
-	public ProgressConsumer progressListener()
-	{
-		return ( msg, cur, max ) -> log( msg, cur, max );
+		super.buildFinished( envName, error );
 	}
 
 	public void close()
@@ -110,7 +62,8 @@ public class FijiApposeProgressListener extends ProgressApposeListener
 
 	private final AtomicBoolean dialogHasBeenUsed = new AtomicBoolean( false );
 
-	private void log( final String msg, final Long cur, final Long max )
+	@Override
+	protected void log( final String msg, final double progress )
 	{
 		dialogHasBeenUsed.set( true );
 		EventQueue.invokeLater( () -> {
@@ -130,13 +83,8 @@ public class FijiApposeProgressListener extends ProgressApposeListener
 			}
 
 			// Update existing dialog
-			updateProgressBar( msg, cur, max );
+			updateProgressBar( msg, progress );
 		} );
-	}
-
-	private void log( final String msg )
-	{
-		log( msg, null, null );
 	}
 
 	private void createAndShowDialog()
@@ -150,21 +98,18 @@ public class FijiApposeProgressListener extends ProgressApposeListener
 		progressBar.setString( "   Installing Python environment   " );
 		progressBar.setStringPainted( true );
 		progressBar.setIndeterminate( true );
+		progressBar.setMinimum( 0 );
+		progressBar.setMaximum( 100 );
 		progressDialog.pack();
 		progressDialog.setLocationRelativeTo( owner );
 		progressDialog.setVisible( true );
 		delayedShowTask = null;
 	}
 
-	private void updateProgressBar( final String msg, final Long cur, final Long max )
+	private void updateProgressBar( final String msg, final double progress )
 	{
 		if ( msg != null && !msg.trim().isEmpty() )
 			progressBar.setString( "Building Python environment: " + msg.trim() );
-		if ( cur != null || max != null )
-			progressBar.setIndeterminate( false );
-		if ( max != null )
-			progressBar.setMaximum( max.intValue() );
-		if ( cur != null )
-			progressBar.setValue( cur.intValue() );
+		progressBar.setValue( ( int ) ( progress * 100 ) );
 	}
 }

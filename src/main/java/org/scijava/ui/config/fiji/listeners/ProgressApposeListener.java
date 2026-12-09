@@ -3,15 +3,15 @@ package org.scijava.ui.config.fiji.listeners;
 import java.util.function.Consumer;
 
 import org.apposed.appose.BuildListener;
-import org.apposed.appose.Builder.ProgressConsumer;
 import org.apposed.appose.TaskEvent;
 import org.scijava.ui.config.visitors.gui.Progress;
 
 /**
- * Implementation of ApposeTaskListener that writes messages to a Config-UI
- * Progress instance. Error messages are written to the standard error output.
+ * Implementation of a BuildListener and a Consumer<TaskEvent> that writes
+ * messages to a Config-UI Progress instance. Error messages are written to the
+ * standard error output.
  */
-public class ProgressApposeListener implements BuildListener
+public class ProgressApposeListener implements BuildListener, Consumer< TaskEvent >
 {
 
 	private final Progress progress;
@@ -22,37 +22,55 @@ public class ProgressApposeListener implements BuildListener
 	}
 
 	@Override
-	public Consumer< TaskEvent > taskListener()
+	public void accept( final TaskEvent event )
 	{
-		return event -> {
-			if ( event.message != null && !event.message.isEmpty() )
-				progress.message( event.responseType + " - " + event.message );
-			if ( event.maximum > 0 )
-				progress.set( ( double ) event.current / event.maximum );
-		};
+		if ( event.message != null && !event.message.isEmpty() )
+			progress.message( event.responseType + " - " + event.message );
+		if ( event.maximum > 0 )
+			progress.set( ( double ) event.current / event.maximum );
+	}
+
+	protected void log( final String msg )
+	{
+		if ( msg != null && !msg.isEmpty() )
+			progress.message( msg );
+	}
+
+	protected void log( final String msg, final double progress )
+	{}
+
+	@Override
+	public void buildStarted( final String envName )
+	{
+		log( "[" + envName + "] Build started" );
 	}
 
 	@Override
-	public Consumer< String > outputListener()
+	public void buildProgress( final String envName, final String title, final long current, final long maximum )
 	{
-		return msg -> progress.message( msg );
+		log( "[" + envName + "] " + title, ( double ) current / maximum );
 	}
 
 	@Override
-	public Consumer< String > errorListener()
+	public void buildError( final String envName, final String text )
 	{
-		return s -> progress.message( "ERROR: " + s );
+		/*
+		 * NB: Pixi writes its regular chatter, including the success line, to
+		 * stderr. Do not prefix it with ERROR: real build failures are reported
+		 * through buildFinished and by the thrown BuildException.
+		 */
+		log( "[" + envName + "] " + text );
 	}
 
 	@Override
-	public ProgressConsumer progressListener()
+	public void buildFinished( final String envName, final Throwable error )
 	{
-		return ( t, c, m ) -> progress.set( ( double ) c / m, t );
-	}
-
-	@Override
-	public void message( final String msg )
-	{
-		progress.message( msg );
+		if ( error == null )
+			log( "[" + envName + "] Build finished" );
+		else
+		{
+			log( "[" + envName + "] Build finished with error: " + error.getMessage() );
+			error.printStackTrace();
+		}
 	}
 }
