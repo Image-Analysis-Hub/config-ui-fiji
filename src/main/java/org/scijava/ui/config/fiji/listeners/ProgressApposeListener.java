@@ -7,9 +7,9 @@ import org.apposed.appose.TaskEvent;
 import org.scijava.ui.config.visitors.gui.Progress;
 
 /**
- * Implementation of a BuildListener and a Consumer<TaskEvent> that writes
- * messages to a Config-UI Progress instance. Error messages are written to the
- * standard error output.
+ * Implementation of a BuildListener and a Consumer&lt;TaskEvent&gt; that writes
+ * everything to a Config-UI Progress instance: task messages, build output,
+ * build errors, and build progress titles.
  */
 public class ProgressApposeListener implements BuildListener, Consumer< TaskEvent >
 {
@@ -36,8 +36,14 @@ public class ProgressApposeListener implements BuildListener, Consumer< TaskEven
 			progress.message( msg );
 	}
 
+	/**
+	 * Build progress titles (e.g. "Solving") go to the panel as well; the
+	 * fraction itself is too coarse to be useful in the panel.
+	 */
 	protected void log( final String msg, final double progress )
-	{}
+	{
+		log( msg );
+	}
 
 	@Override
 	public void buildStarted( final String envName )
